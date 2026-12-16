@@ -89,3 +89,8 @@ firejail --net=none ./OScorer --help               # deny the network entirely
 
 Release signing, GPL compliance and vulnerability reporting:
 [**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+
+## See also
+
+[PowerShell Pro Obfuscator](https://www.pelock.com/products/powershell-pro-obfuscator) — protect PowerShell you distribute to customers (obfuscation scoring research).
+
