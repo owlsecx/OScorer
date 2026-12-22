@@ -8,7 +8,7 @@ version = "1.0"
 description = "PowerShell obfuscation scorer — analyses .ps1 script files or command strings, detects obfuscation indicators, assigns a risk score, scans directories recursively and saves JSON reports and alert logs"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ['powershell', 'obfuscation', 'forensics', 'threat-hunting', 'scoring', 'owlsec']
 classifiers = [
