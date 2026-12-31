@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .patterns import ENC_OPTION
 from .deps import List, Optional, Tuple, base64, re
 
 # ═══════════════════════════════════════════════════════════════
@@ -44,7 +45,7 @@ def decode_ps_encodedcommand(raw: bytes) -> str:
 
 def extract_encodedcommand_payloads(content: str) -> List[Tuple[str, str]]:
     payloads: List[Tuple[str, str]] = []
-    pat = re.compile(r"(?i)-(?:enc(?:odedcommand)?)\s+([A-Za-z0-9+/=]{20,})")
+    pat = re.compile(ENC_OPTION + r"\s+['\"]?([A-Za-z0-9+/=]{16,})")
     for m in pat.finditer(content):
         raw = safe_b64decode(m.group(1))
         if raw:
@@ -83,6 +84,6 @@ def detect_nested_obfuscation(content: str) -> int:
     nested_score = 0
     for _, decoded in enc_payloads:
         # If the decoded payload itself contains -enc or IEX, it's nested
-        if re.search(r"(?i)-enc\b|iex\b|invoke-expression", decoded):
+        if re.search(r"(?i)-enc\b|\biex\b|invoke-expression|frombase64string", decoded):
             nested_score += 20
     return min(nested_score, 40)

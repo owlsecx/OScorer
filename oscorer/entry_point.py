@@ -1,12 +1,13 @@
 
 
 from __future__ import annotations
-from .deps import Path, argparse, os, signal, sys
+from .deps import Path, argparse, os, sys
 from .batch import batch_scan
 from .constants import VERSION, WEBSITE
 from .engine import score_powershell
 from .entropy import shannon_entropy
 from .files import atomic_write_json, read_script, sha256_of
+from .interrupt import single_interrupt
 from .menu import main_menu
 from .session import _do_analysis
 from .ui import C, banner, color, err, logger, ok, show_help
@@ -62,12 +63,6 @@ def run_self_test() -> int:
 
 
 def main() -> int:
-    if len(sys.argv) > 1 and sys.argv[1] in ("--self-test", "-T") and not any(a.startswith("-") and a not in ("--self-test", "-T") for a in sys.argv[2:]):
-        # handled below when parser sees flag; also support bare invocation
-        pass
-    if len(sys.argv) == 2 and sys.argv[1] in ("--self-test", "-T"):
-        banner()
-        return run_self_test()
     if len(sys.argv) > 1:
         parser = argparse.ArgumentParser(
             prog="OScorer",
@@ -85,15 +80,17 @@ def main() -> int:
                             help="Skip saving JSON report and alert log")
         parser.add_argument("--output-dir",   metavar="DIR",
                             help="Directory for report output files")
-        parser.add_argument("--min-score",    metavar="N", type=int, default=70,
-                            help="Minimum risk score to save report (default: 70)")
-        parser.add_argument("-H", "--help",   action="store_true",
+        parser.add_argument("--min-score",    metavar="N", type=int,
+                            help="Save reports from this score on (default: 0 for one script, 70 for a directory)")
+        parser.add_argument("--html",         metavar="FILE",
+                            help="Also save the result as one self-contained page")
+        parser.add_argument("-h", "-H", "--help",   action="store_true",
                             help="Show this help message")
         parser.add_argument("-v", "--version", action="version",
                             version=f"OScorer {VERSION} — {WEBSITE}")
         parser.add_argument("--no-color",     action="store_true",
                             help="Disable ANSI color output")
-        parser.add_argument("--self-test",   action="store_true",
+        parser.add_argument("-T", "--self-test",   action="store_true",
                             help="Run offline sandboxed self-test and exit")
 
         args = parser.parse_args()
@@ -106,7 +103,11 @@ def main() -> int:
 
         output_dir = args.output_dir
         if output_dir:
-            os.makedirs(output_dir, exist_ok=True)
+            try:
+                os.makedirs(output_dir, exist_ok=True)
+            except OSError as exc:
+                err(f"Cannot create the output directory: {exc}")
+                return 1
 
         banner()
 
@@ -121,31 +122,32 @@ def main() -> int:
             if not os.path.isdir(args.batch_dir):
                 err(f"Directory not found: {args.batch_dir}")
                 return 1
-            batch_scan(
+            _, good = batch_scan(
                 args.batch_dir,
                 no_report=args.no_report,
                 output_dir=output_dir,
-                min_score=args.min_score,
+                min_score=70 if args.min_score is None else args.min_score,
+                html_file=args.html or "",
             )
-            return 0
+            return 0 if good else 1
 
         if args.file:
-            if not os.path.isfile(args.file):
-                err(f"File not found: {args.file}")
+            try:
+                content, sha = read_script(args.file)
+            except (OSError, ValueError) as exc:
+                err(str(exc))
                 return 1
-            content     = read_script(args.file)
             source_name = os.path.basename(args.file)
-        elif args.command:
-            content     = args.command
+        elif args.command is not None:
+            content, sha = args.command, ""
             source_name = "Direct Command"
         else:
             show_help()
             return 0
 
-        _do_analysis(source_name, content,
-                     save=not args.no_report,
-                     output_dir=output_dir)
-        return 0
+        good = _do_analysis(source_name, content, save=not args.no_report, output_dir=output_dir,
+                            sha256=sha, min_score=args.min_score or 0, html_file=args.html or "")
+        return 0 if good else 1
 
     # Interactive menu mode
     main_menu()
@@ -153,19 +155,17 @@ def main() -> int:
 
 
 def main_guard():
-    signal.signal(
-        signal.SIGINT,
-        lambda _s, _f: (
-            print(color("\n\n  [!]", C.ORANGE) +
-                  color(" Interrupted — owlsec.org  🦉\n", C.YELLOW)),
-            sys.exit(0),
-        ),
-    )
+    single_interrupt()
     try:
-        raise SystemExit(main())
+        code = main()
     except KeyboardInterrupt:
-        print(color("\n\n  [✔] Terminated — owlsec.org  🦉\n", C.YELLOW))
+        print(color("\n\n  [!] Interrupted — owlsec.org  🦉\n", C.YELLOW))
+        code = 130
+    except EOFError:
+        print(color("\n\n  [✔] Goodbye — owlsec.org  🦉\n", C.GREEN))
+        code = 0
     except Exception as exc:
         logger.exception("Fatal error")
         print(color(f"\n  [✘] Fatal error: {exc}", C.RED))
-        sys.exit(1)
+        code = 1
+    sys.exit(code)

@@ -3,24 +3,21 @@
 from __future__ import annotations
 from .deps import List, Optional, os
 from .batch import batch_scan
-from .constants import ALERT_LOG, REPORT_FILE
-from .export import save_report
+from .constants import ALERT_LOG, BATCH_REPORT, REPORT_FILE
+from .export import save_page, save_report
 from .files import abs_path, read_script
-from .menu import clear
+from .page import result_page
 from .report import print_report
-from .session import _do_analysis, _last_content, _last_result, _last_source_name
-from .ui import C, banner, color, err, nfo, print_header, risk_color, row, section, warn
+from .session import LAST, _do_analysis
+from .ui import C, banner, clear, color, err, nfo, print_header, risk_color, row, section, warn
 
 # ═══════════════════════════════════════════════════════════════
 #   INTERACTIVE MODULES
 # ═══════════════════════════════════════════════════════════════
 
 def _prompt(msg: str) -> str:
-    """Input with consistent styling; handles EOF gracefully."""
-    try:
-        return input(color("  [»] ", C.YELLOW) + color(msg, C.WHITE)).strip()
-    except EOFError:
-        return ""
+    """Input with consistent styling; Ctrl+D ends the program."""
+    return input(color("  [»] ", C.YELLOW) + color(msg, C.WHITE)).strip()
 
 
 def module_scan_file(output_dir: Optional[str] = None) -> None:
@@ -29,7 +26,8 @@ def module_scan_file(output_dir: Optional[str] = None) -> None:
     warn("For authorized script review and threat hunting only.")
     print()
 
-    path = _prompt("Path to .ps1 file: ")
+    path = _prompt("Path to .ps1 file: ").strip("'\"")
+    path = os.path.expanduser(path)
     if not path:
         err("No path entered.")
         return
@@ -37,9 +35,12 @@ def module_scan_file(output_dir: Optional[str] = None) -> None:
         err(f"File not found or not a regular file: {path}")
         return
 
-    content     = read_script(path)
-    source_name = os.path.basename(path)
-    _do_analysis(source_name, content, output_dir=output_dir)
+    try:
+        content, sha = read_script(path)
+    except (OSError, ValueError) as exc:
+        err(str(exc))
+        return
+    _do_analysis(os.path.basename(path), content, output_dir=output_dir, sha256=sha)
 
 
 def module_scan_command(output_dir: Optional[str] = None) -> None:
@@ -75,7 +76,8 @@ def module_batch_scan_menu(output_dir: Optional[str] = None) -> None:
     warn("For authorized script review and threat hunting only.")
     print()
 
-    directory = _prompt("Directory path: ")
+    directory = _prompt("Directory path: ").strip("'\"")
+    directory = os.path.expanduser(directory)
     if not directory:
         err("No directory entered.")
         return
@@ -94,33 +96,34 @@ def module_batch_scan_menu(output_dir: Optional[str] = None) -> None:
         min_score = 70
 
     print()
-    batch_scan(directory, no_report=no_report,
-               output_dir=output_dir, min_score=min_score)
+    batch_scan(directory, no_report=no_report, output_dir=output_dir, min_score=min_score,
+               html_file="" if no_report else abs_path(BATCH_REPORT.replace(".json", ".html"), output_dir))
 
 
 def module_last_results() -> None:
     clear(); banner()
     print_header("Last Analysis Results")
-    if not _last_source_name:
+    if not LAST["source"]:
         warn("No analysis has been run yet in this session.")
         return
-    print_report(_last_source_name, _last_result)
+    print_report(LAST["source"], LAST["result"])
 
 
 def module_export(output_dir: Optional[str] = None) -> None:
     clear(); banner()
     print_header("Export Last Results")
-    if not _last_source_name:
+    if not LAST["source"]:
         warn("No results to export. Run an analysis first.")
         return
     section("Exporting")
-    row("Source", _last_source_name, val_color=C.MAGENTA)
-    row("Score",  _last_result.get("score", "—"))
-    row("Level",  _last_result.get("risk_level", "—"),
-        val_color=risk_color(_last_result.get("risk_level", "Low")))
+    row("Source", LAST["source"], val_color=C.MAGENTA)
+    row("Score",  LAST["result"].get("score", "—"))
+    row("Level",  LAST["result"].get("risk_level", "—"),
+        val_color=risk_color(LAST["result"].get("risk_level", "Low")))
     print()
     save_report(
-        _last_source_name, _last_content, _last_result,
+        LAST["source"], LAST["result"],
         abs_path(REPORT_FILE, output_dir),
         abs_path(ALERT_LOG,   output_dir),
     )
+    save_page(abs_path(REPORT_FILE.replace(".json", ".html"), output_dir), result_page(LAST["source"], LAST["result"]))

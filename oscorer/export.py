@@ -12,11 +12,11 @@ from .ui import err, ok, warn
 
 def save_report(
     source_name: str,
-    content: str,
     result: Dict[str, Any],
     report_path: str,
     alert_path: str,
-) -> None:
+) -> bool:
+    good = True
     score      = result["score"]
     risk_level = result["risk_level"]
 
@@ -44,6 +44,7 @@ def save_report(
         ok(f"Report saved  →  {report_path}")
     except OSError as exc:
         err(f"Could not save report: {exc}")
+        good = False
 
     if score >= 70:
         line = (f"[{datetime.now().isoformat()}] "
@@ -54,3 +55,16 @@ def save_report(
             warn(f"Alert logged  →  {alert_path}")
         except OSError as exc:
             err(f"Could not write alert log: {exc}")
+            good = False
+    return good
+
+
+def save_page(path: str, page: str) -> bool:
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(page)
+    except OSError as exc:
+        err(f"Could not save page: {exc}")
+        return False
+    ok(f"Page saved    →  {path}")
+    return True

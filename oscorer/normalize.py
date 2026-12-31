@@ -15,3 +15,10 @@ def normalize_text(content: str) -> str:
     s = re.sub(r"\r\n|\r", "\n", s)
     s = re.sub(r"[ \t]+", " ", s)
     return s.strip()
+
+
+def plain_text(normalized: str) -> str:
+    """The text as PowerShell reads it: without backticks inside words
+    (I`E`X) and with 'Down'+'load' put together."""
+    s = re.sub(r"(?i)(?<=\w)`(?=[a-z])|`(?=[a-z]`)", "", normalized)
+    return re.sub(r"(?<=\w)'\s*\+\s*'(?=\w)|(?<=\w)\"\s*\+\s*\"(?=\w)", "", s)

@@ -6,7 +6,7 @@
 #  Purpose   : Risk scoring for PowerShell obfuscation techniques
 #  Developer : khaled.s.haddad
 #  Website   : owlsec.org
-#  Version   : v1.0
+#  Version   : 2.0.0
 #  Year      : 2026
 #  Platform  : Debian Linux / POSIX
 # ============================================================

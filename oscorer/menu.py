@@ -1,26 +1,19 @@
 
 
 from __future__ import annotations
-from .deps import Optional, os, sys
-from .ui import C, banner, color, err, now_str, show_help
+from .deps import Optional, sys
+from .interactive import module_batch_scan_menu, module_export, module_last_results, module_scan_command, module_scan_file
+from .ui import C, banner, clear, color, err, now_str, show_help
 
 # ═══════════════════════════════════════════════════════════════
 #   MAIN MENU
 # ═══════════════════════════════════════════════════════════════
 
-def clear() -> None:
-    os.system("cls" if os.name == "nt" else "clear")
-
-
 def pause() -> None:
-    try:
-        input(color("\n  [↩] Press Enter to continue...", C.YELLOW))
-    except EOFError:
-        pass
+    input(color("\n  [↩] Press Enter to continue...", C.YELLOW))
 
 
 def main_menu(output_dir: Optional[str] = None) -> None:
-    from .interactive import _prompt, module_batch_scan_menu, module_export, module_last_results, module_scan_command, module_scan_file
     while True:
         clear()
         banner()
@@ -38,7 +31,7 @@ def main_menu(output_dir: Optional[str] = None) -> None:
             ("4", "Last Results      ",
              "View results from last analysis",            C.CYAN),
             ("5", "Export Results    ",
-             "Save last results to JSON report",           C.CYAN),
+             "Save last results as JSON and HTML",           C.CYAN),
         ]
         for num, name, desc, clr in items:
             print("  " + color(f"[{num}]", clr) + "  " +

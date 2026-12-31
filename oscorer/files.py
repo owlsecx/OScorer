@@ -1,28 +1,16 @@
 
 
 from __future__ import annotations
-from .deps import Any, Optional, Path, hashlib, json, os, sys, tempfile
+from .deps import Any, Optional, Path, Tuple, hashlib, json, os, tempfile
 from .constants import MAX_CONTENT_SIZE
-from .ui import err
 
 # ═══════════════════════════════════════════════════════════════
 #   FILE UTILITIES
 # ═══════════════════════════════════════════════════════════════
 
-def is_frozen() -> bool:
-    return getattr(sys, "frozen", False)
-
-
-def base_dir() -> str:
-    if is_frozen():
-        return os.path.dirname(sys.executable)
-    # package dir -> project dir (was the script dir in the single-file version)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
 def abs_path(name: str, output_dir: Optional[str] = None) -> str:
-    root = output_dir if output_dir else base_dir()
-    return os.path.join(root, name)
+    """In the chosen directory, else in the current one."""
+    return os.path.join(output_dir or os.getcwd(), name)
 
 
 def atomic_write_json(path: str, obj: Any) -> None:
@@ -33,6 +21,7 @@ def atomic_write_json(path: str, obj: Any) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f, indent=2, ensure_ascii=False)
+        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except Exception:
         try:
@@ -49,25 +38,31 @@ def atomic_append_line(path: str, line: str) -> None:
         f.write(line + "\n")
 
 
-def read_script(filepath: str) -> str:
-    """Read a script file with size guard and encoding fallbacks."""
+def decode_script(raw: bytes) -> str:
+    """Text of a script. Windows PowerShell writes UTF-16 by default, old
+    scripts are Windows-1252."""
+    for mark, enc in ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")):
+        if raw.startswith(mark):
+            return raw.decode(enc, errors="replace")
+    head = raw[:4096]
+    if len(head) > 3 and head.count(0) > len(head) // 4:       # UTF-16 without a mark
+        return raw.decode("utf-16-le" if head[1::2].count(0) >= head[0::2].count(0) else "utf-16-be", errors="replace")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
+
+
+def read_script(filepath: str) -> Tuple[str, str]:
+    """(text, SHA-256 of the file). Raises OSError or ValueError with the reason."""
     p = Path(filepath)
-    if not p.exists():
-        err(f"File not found: {filepath}")
-        sys.exit(1)
     if not p.is_file():
-        err(f"Not a regular file: {filepath}")
-        sys.exit(1)
+        raise ValueError(f"Not a regular file: {filepath}" if p.exists() else f"File not found: {filepath}")
     size = p.stat().st_size
     if size > MAX_CONTENT_SIZE:
-        err(f"File too large ({size / 1024 / 1024:.1f} MB). Limit is 10 MB.")
-        sys.exit(1)
-    for enc in ("utf-8-sig", "utf-16", "latin-1"):
-        try:
-            return p.read_text(encoding=enc, errors="strict")
-        except (UnicodeDecodeError, LookupError):
-            continue
-    return p.read_text(encoding="utf-8", errors="ignore")
+        raise ValueError(f"File too large ({size / 1024 / 1024:.1f} MB). Limit is {MAX_CONTENT_SIZE // 1024 // 1024} MB.")
+    raw = p.read_bytes()
+    return decode_script(raw), hashlib.sha256(raw).hexdigest()
 
 
 def sha256_of(text: str) -> str:

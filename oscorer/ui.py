@@ -1,6 +1,7 @@
 
 
 from __future__ import annotations
+from .constants import VERSION
 from .deps import Any, Dict, List, Optional, Tuple, datetime, logging, os, sys
 
 # ─── LOGGING SETUP ───────────────────────────────────────────
@@ -57,7 +58,7 @@ def banner() -> None:
  ╚██████╔╝███████║╚██████╗╚██████╔╝███████╗██║  ██║
   ╚═════╝ ╚══════╝ ╚═════╝ ╚═════╝ ╚══════╝╚═╝  ╚═╝
 """, C.CYAN))
-    print(color("      PowerShell Obfuscation Scorer  v1.0", C.MAGENTA))
+    print(color("      PowerShell Obfuscation Scorer  " + VERSION, C.MAGENTA))
     print(color("  Risk Assessment · Threat Hunting · Script Analysis", C.WHITE))
     print()
     print(color("  Developer : ", C.DIM + C.WHITE) + color("khaled.s.haddad", C.CYAN) +
@@ -88,6 +89,8 @@ def show_help() -> None:
             "OScorer -f script.ps1 --no-report",
             "OScorer -f script.ps1 --output-dir /tmp/reports",
             "OScorer --batch-dir ./dir --min-score 60",
+            "OScorer -f script.ps1 --html report.html",
+            "OScorer --version | --self-test | --no-color | --help",
         ]),
         ("SCORING FACTORS", [
             "Invoke-Expression / IEX usage",
@@ -108,10 +111,11 @@ def show_help() -> None:
             "LOW       score  < 40  — Minimal concern",
         ]),
         ("OUTPUT FILES", [
-            "oscorer_report.json       — Full JSON report",
+            "oscorer_report.json       — Full report of one script",
+            "oscorer_report_NAME.json  — One per script (batch)",
             "oscorer_highrisk.log      — High-risk alert log",
             "oscorer_batch_report.json — Batch scan results",
-            "Saved to --output-dir (default: OScorer dir)",
+            "Saved to --output-dir (default: current dir)",
         ]),
     ]
 
@@ -197,3 +201,8 @@ def score_bar(score: int, width: int = 30) -> str:
               C.RED          if score >= 60 else
               C.ORANGE       if score >= 40 else C.GREEN)
     return color("█" * filled, clr) + color("░" * empty, C.DIM)
+
+
+def clear() -> None:
+    if sys.stdout.isatty():
+        print("\033[H\033[2J\033[3J", end="", flush=True)
